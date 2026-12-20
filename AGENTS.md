@@ -8,7 +8,7 @@ This fork exists to work on **Hex for Android** (`android/`, `ly.anoma.hex`). Th
 - Upstream remote is `upstream` (`anomalyco/hex`). To send a change upstream, branch from upstream's `dev`, not from `android-main`.
 - Bump `android/version.properties` (`versionCode` up by one, `versionName` as you see fit) in every change you ship; Android refuses an update whose `versionCode` is not higher.
 - Commit only your own changes. Never commit `.tools/`, `local.properties`, keystores or `android/build/`.
-- `mise run android:release` builds the release APK, signed with the fork key in `~/.config/hex-android-fork/`, into `~/releases/hex-android-<versionName>-<versionCode>.apk` (plus a `.sha256`). Bump `android/version.properties` first; never overwrite an existing file there.
+- `mise run android:release` (`android/scripts/release-fork.sh`, as the meditation apps' `scripts/release.sh`) builds the release signed with the fork key in `~/.config/hex-android-fork/` and archives the AAB, APK, R8 `mapping.txt`, `commit.txt` and `SHA256SUMS` under `~/Releases/hex-android/v<versionName>-<versionCode>/`, then tags the commit `v<versionName>-<versionCode>`. It needs a clean tree and refuses an archived version, so bump `android/version.properties` first and commit.
 - Never publish a Hex Preview build or edit `android/scripts/preview-release.sh` or the update channel (`previewChannel` in `android/app/build.gradle.kts`, which still points at upstream's `android-preview` channel). Never touch signing keys under `~/.config/hex-android*`.
 - Keep private hostnames, devices, paths and accounts out of commits and fixtures. Leave `hexFeedbackKey` alone unless asked: it is upstream's publishable feedback key.
 

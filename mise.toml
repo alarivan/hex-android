@@ -12,16 +12,5 @@ description = "Install the pinned Android SDK packages into .tools/android-sdk (
 run = 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"'
 
 [tasks."android:release"]
-description = "Build the release APK (signed with the fork key) as ~/releases/hex-android-<versionName>-<versionCode>.apk"
-run = '''
-set -euo pipefail
-cd android
-HEX_ANDROID_KEYSTORE_PROPERTIES="$HOME/.config/hex-android-fork/keystore.properties" ./gradlew :app:assembleRelease --console=plain
-name=$(sed -n 's/^versionName=//p' version.properties)
-code=$(sed -n 's/^versionCode=//p' version.properties)
-out="$HOME/releases/hex-android-$name-$code.apk"
-mkdir -p "$HOME/releases"
-cp app/build/outputs/apk/release/app-release.apk "$out"
-(cd "$HOME/releases" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
-echo "$out"
-'''
+description = "Build the signed release and archive it under ~/Releases/hex-android/v<versionName>-<versionCode>/"
+run = "android/scripts/release-fork.sh"
