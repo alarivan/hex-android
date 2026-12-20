@@ -6,6 +6,7 @@ This fork exists to work on **Hex for Android** (`android/`, `ly.anoma.hex`). Th
 
 - `android-main` is the working branch, cut from upstream tag `android-preview-2675`. Branch from it for each task and merge back when it builds and its tests pass.
 - Upstream remote is `upstream` (`anomalyco/hex`). To send a change upstream, branch from upstream's `dev`, not from `android-main`.
+- Bump `android/version.properties` (`versionCode` up by one, `versionName` as you see fit) in every change you ship; Android refuses an update whose `versionCode` is not higher.
 - Commit only your own changes. Never commit `.tools/`, `local.properties`, keystores or `android/build/`.
 - Never publish a Hex Preview build or edit `android/scripts/preview-release.sh` or the update channel (`previewChannel` in `android/app/build.gradle.kts`, which still points at upstream's `android-preview` channel). Never touch signing keys under `~/.config/hex-android*`.
 - Keep private hostnames, devices, paths and accounts out of commits and fixtures. Leave `hexFeedbackKey` alone unless asked: it is upstream's publishable feedback key.
