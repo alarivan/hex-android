@@ -1,5 +1,6 @@
 package ly.anoma.hex.languageswitch
 
+import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationLanguage.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +30,17 @@ class LanguageSwitchTest {
         assertEquals(setOf(Norwegian, Spanish), LanguageSwitchStore.decode(LanguageSwitchStore.encode(listOf(Norwegian, Spanish))))
         assertEquals(setOf(English, Polish), LanguageSwitchStore.decode("en,xx,,pl"))
         assertEquals(emptySet<Any>(), LanguageSwitchStore.decode(null))
+    }
+
+    @Test fun theCycleFollowsTheLanguageListNotTheOrderSaved() {
+        val saved = LanguageSwitchStore.decode("de,en")
+        assertEquals(German, LanguageSwitchStore.next(DictationLanguage.entries.filter { it in saved }, English))
+    }
+
+    @Test fun swiftKeysRowGetsTheKeyAfterModeToo() {
+        val row = listOf("mode" to 1.5f, "emoji" to 1f, "comma" to 1f, "space" to 4f, "period" to 1f, "enter" to 1.5f)
+        assertEquals(listOf("mode", "language", "emoji", "comma", "space", "period", "enter"),
+            withLanguageKey(row, "space", "language").map { it.first })
     }
 
     @Test fun theKeyComesAfterModeAndTakesItsWidthFromSpace() {

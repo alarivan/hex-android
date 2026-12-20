@@ -24,13 +24,22 @@ internal class LanguageSwitchKey(private val context: Context, caps: KeyCaps, pr
     /** [keys] with the key in them on the letters while [shown]; the symbol pages have no language to switch. */
     fun fit(page: KeyboardPage, space: KeyCap, keys: List<Pair<KeyCap, Float>>): List<Pair<KeyCap, Float>> {
         if (page.symbols || !shown) return keys
-        cap.contentDescription = context.getString(R.string.keyboard_language_key_to,
-            store.next(ime.preferences.spoken)?.label.orEmpty())
+        describe()
         return withLanguageKey(keys, space, cap)
     }
 
+    /** What TalkBack says: where a tap goes, and the language the keyboard is in now. Redone after every switch (the
+     * keys are not always drawn again for one). */
+    fun describe() {
+        if (!shown) return
+        val spoken = ime.preferences.spoken
+        cap.contentDescription = context.getString(R.string.keyboard_language_key_to, store.next(spoken)?.label.orEmpty())
+        cap.stateDescription = spoken.label
+    }
+
     private fun advance() {
-        if (!idle()) return
+        // The key can outlast the lab being turned off until the keys are next drawn.
+        if (!idle() || !shown) return
         val next = store.next(ime.preferences.spoken) ?: return
         ime.preferences.language = next
         // A pinned Keyboard layout moves with the language, to its layout or, with none (Nederlands), back to following.

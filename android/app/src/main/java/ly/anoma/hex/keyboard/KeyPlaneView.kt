@@ -305,7 +305,14 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         var at = 0f
         for ((key, width) in gboardBottom()) { bottom.add(key, at, width); at += width }
         for (k in markKeys) bottom.add(k, 10f, 0f)
-        typesOnLift(languageKey.cap, preview = { null }, holds = { emptyList() }, type = { languageKey.cap.performClick() })
+        // It switches as it goes down, as ?123 does: a second finger then lands on the new keys, not on ones it redraws.
+        languageKey.cap.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { roll.down(v); v.isPressed = true; v.performClick() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { roll.up(v); v.isPressed = false }
+            }
+            true
+        }
         bottom.add(languageKey.cap, 10f, 0f)
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
@@ -1140,6 +1147,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Translation is always from Spanish, also while Automatic listens for it among other languages.
         val label = if (next.translate) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
             else next.spoken.label
+        languageKey.describe()
         spaceKey.contentDescription = context.getString(R.string.keyboard_space)
         spaceKey.longClickLabel = context.getString(R.string.keyboard_space_language_action, label)
         spaceKey.label?.text = label

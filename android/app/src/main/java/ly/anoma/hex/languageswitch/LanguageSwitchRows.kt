@@ -41,6 +41,6 @@ internal fun LanguageSwitchPicker() {
             }
         }
     }
-    if (languages.size < 2) Label(stringResource(R.string.language_key_needs_two), muted = true, size = 13,
+    if (languages.size < 2) Label(stringResource(R.string.language_key_needs_two), muted = true, size = 13, lines = Int.MAX_VALUE,
         mod = Modifier.padding(start = 16.dp))
 }
