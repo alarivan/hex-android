@@ -1,0 +1,12 @@
+# Project-local Android toolchain: nothing here touches ~/.gradle, ~/Android or the system JDK.
+[tools]
+java = "21.0.13.1+2.0.LTS"
+
+[env]
+ANDROID_HOME = "{{config_root}}/.tools/android-sdk"
+ANDROID_SDK_ROOT = "{{config_root}}/.tools/android-sdk"
+GRADLE_USER_HOME = "{{config_root}}/.tools/gradle-home"
+
+[tasks."android:setup"]
+description = "Install the pinned Android SDK packages into .tools/android-sdk (needs cmdline-tools there first)"
+run = 'yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"'

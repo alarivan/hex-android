@@ -1,58 +1,61 @@
-<!-- tallow -->
-# Hex Agent Guide
+# Hex Android Fork: Agent Guide
+
+This fork exists to work on **Hex for Android** (`android/`, `ly.anoma.hex`). The rest of the repository (desktop Rust app, iOS, macOS, site, SDK) is upstream code kept for shared assets and reference; do not change it unless an Android task needs a shared file.
 
 ## Workflow
 
-- `dev` is canonical and ships the Rune desktop UI on macOS, Windows, and Linux (there is no `main`).
-- `dev` and `production` accept changes only through pull requests. `.github/`, `CODEOWNERS`, `src/updater*`, `app/update-requirement.txt`, `*.entitlements`, and release/signing scripts require Dax (`@thdxr`).
-- Branch from `dev`, open a PR to `dev`, and merge once it compiles locally without waiting on CI (`compile.yml` runs `cargo clippy --locked --bin hex -- -D warnings`; full suites run in Release's `check`/`stable` channels and manual `check-<os>.yml` dispatches).
-- Publish app releases from `dev` (`release.yml`). Fast-forward `production` from `dev` only to deploy the production site (`deploy.yml`); never commit directly to `production`.
-- Any change to what the window draws must update goldens in the same PR (see [`docs/design-system.md`](docs/design-system.md) §Verification).
-- Bump Hex's Rune pin (`rune`, `rune-kit`, `rune-theme-opencode`, `rune-motion` in `Cargo.toml` and `Cargo.lock`) only in a dedicated PR or when a task needs a Rune fix: adapt to Rune's `CHANGELOG.md`, update `cargoGitDependencies."rune-0.0.1"` in `nix/package.nix`, keep `windows` at `0.62.2` for `gpu-allocator` in `Cargo.lock`, and run `scripts/check rune_ui`. Report Rune bugs upstream rather than working around them. Never run `cargo publish`.
+- `android-main` is the working branch, cut from upstream tag `android-preview-2675`. Branch from it for each task and merge back when it builds and its tests pass.
+- Upstream remote is `upstream` (`anomalyco/hex`). To send a change upstream, branch from upstream's `dev`, not from `android-main`.
+- Commit only your own changes. Never commit `.tools/`, `local.properties`, keystores or `android/build/`.
+- Never publish a Hex Preview build or edit `android/scripts/preview-release.sh` or the update channel (`previewChannel` in `android/app/build.gradle.kts`, which still points at upstream's `android-preview` channel). Never touch signing keys under `~/.config/hex-android*`.
+- Keep private hostnames, devices, paths and accounts out of commits and fixtures. Leave `hexFeedbackKey` alone unless asked: it is upstream's publishable feedback key.
 
-## Product & Surface Rules
+## Toolchain (project-local, via mise)
 
-Hex is a local, observable native-Rust voice appliance (`anomaly.hex`) for macOS, Linux (X11 and compatible Wayland), and Windows (x64 and ARM64). User settings persist in `<Application Support>/hex/settings.json`; deterministic personal transcript transformations live in `~/.config/hex/hex.config.ts` (QuickJS; contract at `site/public/docs/transforms.md`). Full documentation index: [`docs/README.md`](docs/README.md).
+`mise.toml` pins JDK 21 and puts the Android SDK (`platform 36`, Build-Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1) in `.tools/android-sdk` and Gradle's home in `.tools/gradle-home`. Always run through mise from `android/`; the shell's own `ANDROID_HOME` and JDK 27 do not work:
 
-- **Labs gate (`src/labs/feature.rs`):**
-  Every build shows General, Output, History, **Meetings** (off by default via `meetings.enabled`), **Annotate** (on by default via `capture.enabled`), and Labs. **New, unproven, user-requested, and externally contributed features land in Labs, off by default** — never add a master switch or ship them on by default. Each `labs::Feature` declares its settings key, group, OSes, and audience (`Everyone` or `Dev`; stable builds never list, accept, or run `Dev` labs). Gate where the feature's work starts (worker, thread, capture), not only its UI. Adding, graduating (`GRADUATED` in `src/labs/cli.rs`), or retiring a lab keeps saved settings loading, regenerates `site/src/labs.json`, and runs the Lab checks below plus `bun test` in `site/`.
-- **Desktop UI ([`docs/design-system.md`](docs/design-system.md)):** Read before touching any pane, capsule, or picker. Compose `rune-kit` components and Hex pieces (`src/rune_ui/{controls,lists}.rs`) using `rune-theme-opencode` tokens — never color literals or off-scale spacing. Keep shared UI in pane modules and OS behavior in `src/rune_ui/{macos,windows,linux}_host.rs`. `platform::Capabilities` gates per-OS panes/rows and every OS difference must name a reason in `platform::DIFFERENCES` (`parity_tests`). Use sentence case, "Hex" in copy, `desktop::i18n` (`tr`/`tr_fill`/`tr_named` across every language), AccessKit names on every control (`accessibility_tests`), and at most one accent Primary button per screen.
+```sh
+mise run android:setup                  # (re)install the pinned SDK packages
+cd android
+mise exec -- ./gradlew assembleDebug
+mise exec -- ./gradlew test             # JVM unit tests (app/src/test)
+mise exec -- ./gradlew test --tests 'ly.anoma.hex.typing.*'   # a narrower run
+```
 
-## Repo Map
+- The app builds `arm64-v8a` only (`minSdk 31`, `targetSdk 36`). An x86_64 emulator image needs ARM translation and is slow for dictation; prefer an ARM64 AVD or a phone.
+- Emulator work goes through the `android-emulator-dev` skill and `android-dev adb ...`; never Waydroid. Do not start the emulator unless asked.
+- The first build fetches whisper.cpp and transcribe.cpp sources and the tiny Whisper model with pinned SHA-256 checks. A bump to any pin must update the hash, and the native patches under `app/src/main/cpp/` must still apply.
 
-- **Audio & dictation:** `src/{audio,dictation,suppression,recognition,paste,feedback}/`, `src/keyboard*.rs`, `src/continuation.rs`.
-- **Transcription & streams:** `src/{transcription,parakeet}/`, `src/apple_speech.*` ([`docs/streams.md`](docs/streams.md)).
-- **Meetings:** `src/meeting/`, `src/calendar*`, `src/microphone_activity/`, `src/apple_intelligence.*`.
-- **Annotate:** `src/capture_host/`, `crates/{capture,capture-core,router}/` (`cfg(hex_capture)`; [`docs/hex-annotation.md`](docs/hex-annotation.md)).
-- **Desktop hosts & HUD:** `src/{rune_ui,rune_hud,macos_rune,windows,linux,desktop}/`, `src/rune_hud.wgsl` ([`docs/linux.md`](docs/linux.md), [`docs/windows.md`](docs/windows.md), [`docs/nix.md`](docs/nix.md)).
-- **Settings, CLI & network:** `src/{app_settings,control,local_api,personal_commands,net,updater}/`, `src/{app_paths,policy}.rs` ([`docs/cli.md`](docs/cli.md), [`docs/transcript-cli.md`](docs/transcript-cli.md), [`docs/downloads.md`](docs/downloads.md), [`docs/plans/release-service.md`](docs/plans/release-service.md)).
-- **Ecosystem:** `sdk/typescript/` (`@kitlangton/hex`), `site/` (Worker for `anoma.ly/hex`), `perf/` ([`docs/perf.md`](docs/perf.md)), `ios/` and `android/` ([`docs/specs/hex-words.md`](docs/specs/hex-words.md)).
+## Repo Map (Android)
+
+- **App:** `android/app/src/main/java/ly/anoma/hex/` with `speech/` (recognition, cleanup, translation), `keyboard/` (IME), `typing/` (HXTM models, autocorrect, swipe decoder), `words/` (Hex words), `feedback/`, `diagnostics/`, plus `MainActivity.kt` and `HexSettings.kt`.
+- **Native:** `android/app/src/main/cpp/` (`hexspeech.cpp`, `hexenglish.cpp`, CMake, patches, import check).
+- **Resources:** `android/app/src/main/res/` (`values*/strings*.xml`, fonts, themes) and `assets/` (typing models, licenses, never-suggest list).
+- **Tests:** `android/app/src/test/java/ly/anoma/hex/`. Shared Hex-words cases live in `tests/fixtures/hex-words/` and are read by path (`docs/specs/hex-words.md`); change them only with iOS parity in mind.
+- **Benchmarks:** `android/benchmark/` (speech, typing, swipe).
+- **Variants:** `src/play` (Play: no self-updater), `src/preview` (APK updater), `src/diagnostics` (speed-test clip). Diagnostics ship only in debug and preview builds, never the Play release.
+- **Docs:** `android/README.md` is the product and behavior reference. Update it when user-visible behavior changes, in the same style (what the user sees, defaults, limits).
+
+## Product and UI Rules
+
+- **Labs gate:** new, unproven or user-requested features land in Labs, off by default; never add a master switch or ship them on by default. Gate the feature where its work starts (service, thread, model load), not only in its UI.
+- **Copy and i18n:** sentence case, "Hex" in copy. Every user-visible string goes in `res/values*/strings*.xml`; never hardcode text in Kotlin. The interface is translated in `tr` and `zh-rCN` (every `strings*.xml`); `de`, `es`, `fr`, `it` and `nb` translate only `strings_emoji.xml`. Add a string to the base file and to every locale that already translates that file.
+- **Design:** use the existing Compose theme and tokens (`HexType.kt`, `colors.xml`, `values-night`); no color literals or off-scale spacing. Support dark mode and font scaling.
+- **Accessibility:** every control needs a content description or label and a usable touch target; announce state changes (dictating, transcribing, errors) to TalkBack.
+- **Keyboard:** the IME must never lose dictation to the screen timing out (`FLAG_KEEP_SCREEN_ON` behavior in the README) and must stay responsive while models load or decode.
 
 ## Cross-Cutting Invariants
 
-- **Code shape (`scripts/code-shape.py`):** Keep source files under 800 non-test lines (1,500 hard cap; inline `#[cfg(test)]` excluded; test files warn over 1,000). Ceilings in `scripts/file-size-exceptions.txt` only ratchet down (`python3 scripts/code-shape.py --update-exceptions`).
-- **Startup & platform guards:** GUI startup must call `keyboard::initialize_layout` on the OS main thread before settings, keyboard-using workers, or Rune start (`rune::prewarm_gpu()` runs on macOS app launches only, never CLI commands). macOS `main` sets `GGML_METAL_TENSOR_DISABLE` first and exits through `desktop/process_exit` (drains workers under a 5 s deadline, then calls `_exit`). Linux `main` sets `DISABLE_RTKIT` before any ALSA/PipeWire stream opens.
-- **Real-time capture & single model owner:** Audio capture is lossless against UI, context, inference, and paste stalls; queues stay bounded and accepted dictation jobs finish in submission order. One `TranscriptionEngine` thread owns the loaded dictation model; meeting chunks, Annotate word chunks, and `/streams` yield to dictation and never load a second copy. Widen `GGML_VULKAN_SHADER_TYPES` in `.cargo/config.toml` before adding a catalog model whose weights use tensor types beyond `f32,f16,q8_0,q5_0`. Cohere chunks stay capped at 35 s.
-- **Settings resilience & CLI parity (`src/app_settings/persistence.rs`):** Settings errors never prevent launch. Invalid fields default in memory and back up the original to `settings.json.unreadable-<sha256>` (owner-only) before any save; non-object or invalid-JSON files refuse every save until restart. Keep saved JSON backward-compatible (omit unchosen `meetings.retention`; never omit optional fields like `paste_last_hotkey` whose absence restores a nonempty default; preserve missing custom-model selections while falling back at runtime). Every persisted setting requires a `hex settings` key (`every_persisted_setting_has_a_cli_key`), and breaking `/control` or transcript CLI JSON changes must bump `CONTROL_VERSION` / schema versions. Read-only CLIs (`hex history`, `hex meetings list|show|chapters|search`, `hex mcp`) and `/control` callers dispatch before logging, instance locks, GUI, or permissions, and never launch Hex (only `hex start` and `hex restart` launch it).
-- **Paths, network, OpenCode, and subprocesses:** Derive user/data/document directories through `app_paths` (and `scrawl_router::user_dirs` in Annotate crates), never `dirs` directly. Make all outbound HTTPS requests through `src/net`, never by shelling out to `curl`. Construct child processes through `desktop::background_process`. Never start, probe, or search for an OpenCode binary; connect only to an already running service registered in `opencode/service*.json` via `desktop/opencode_service` ([`docs/opencode-compatibility.md`](docs/opencode-compatibility.md)). User `hex.config.ts` scripts reach `fetch` or `node:child_process` only after exact content-hash approval (`personal_commands/trust`).
-- **Privacy & data liability:** Never persist captured audio by default (`HEX_RETAIN_DICTATION_AUDIO` and Labs › Keep recordings are explicit owner-only opt-ins). Event logs (`live.ndjson`, `process.log`, owner-only and trimmed under 10 MB) never record dictated text, full URLs, window titles, or transform payloads — `History` (7-day default retention, 10k entries / 16 MiB caps) is the only dictation text store. Meeting expiry and `hex meetings delete` move folders to the Trash (never `rm`; expiry never touches exported Markdown). Hugging Face cache scans (`found_models`) happen on demand, header-only and read-only. Keep private hostnames, devices, paths, accounts, and internal model names out of commits, PRs, fixtures, and screenshots.
-- **Wayland & Linux boundaries ([`docs/linux.md`](docs/linux.md)):** Keep one general Wayland path (portals + `wl-copy` + `wtype`/RemoteDesktop; no compositor-specific code, raw input devices, or `uinput`, and XWayland only for the input-free HUD or explicit `gnome-*` Labs while XWayland already runs). Bind all GlobalShortcuts in one session with one `BindShortcuts` call and never bind Escape on the portal.
-- **Release & updater security boundary ([`docs/releasing.md`](docs/releasing.md), [`docs/windows-signing.md`](docs/windows-signing.md)):** Build jobs run with zero secrets; sign/publish/deploy jobs sparse-checkout only `.github/release/`, pin actions by SHA, and verify `SHA256SUMS`. Never overwrite published artifacts, never escalate privileges in updaters, and **never delete `docs/releases/*.md`** (changelog + stable release gate, alongside `scripts/check-onboarding.sh`).
+- **Privacy:** audio never leaves the device and is never persisted; dictated or typed text is never logged, stored in diagnostics or sent in feedback. Diagnostics reports hold no identifiers, no typed or spoken content and no app list; nothing is sent unless the user taps. Network use is limited to the documented model downloads (pinned URL, HTTPS, SHA-256 verified) and, in Preview builds, the updater. Ask before adding any permission or outbound request.
+- **Models and memory:** one speech model is loaded at a time, freed after 2 minutes idle or under memory pressure. Decoding never runs on the main thread and capture must not drop audio. Keep native libraries exporting only JNI symbols, with ggml's debugger/fork code patched out (`check-imports.cmake` fails the build otherwise).
+- **Settings resilience:** an unreadable or older setting must fall back to its default and never crash the app or keyboard. Keep saved settings backward-compatible when renaming or retiring a key.
+- **Typing assets:** HXTM files and their licensed sources are pinned by checksum in `app/build.gradle.kts`; a changed model needs its benchmark rerun (`android/benchmark/typing/`) and its licence note updated.
+- **Code shape:** keep source files under about 800 lines (1,500 hard cap; tests may run longer). Split by responsibility instead of growing a file past the limit. Follow the surrounding Kotlin style (`kotlin.code.style=official`); match existing patterns instead of adding a second convention.
+- **Dependencies:** no new library for a few lines of code. Any new dependency needs a reason, a compatible licence and an entry under `app/src/main/assets/licenses/`.
 
-## Development & Verification
+## Verification
 
-```sh
-./scripts/setup.sh && ./scripts/setup-parakeet.sh
-scripts/check                          # fmt, clippy, code-shape, and cargo-nextest (read full output)
-scripts/check meeting::query           # fmt, then matching nextest cases only
-scripts/check labs control::settings every_lab_card_string_has_every_language
-HEX_UPDATE_LABS_JSON=1 scripts/check labs::web  # regenerate site/src/labs.json after lab changes
-cargo run -- status --json             # query running Hex over /control (docs/cli.md)
-cargo run -- app -- --snap /tmp/hex-settings.png --scene mac-settings --theme dark
-./scripts/test-app-identity.sh         # macOS bundle identity check
-./scripts/test-install-linux-release.sh  # Linux installer + signature check (x86_64/aarch64)
-```
-
-- **Tests & headless UI:** Always run `scripts/check [filter]` rather than raw `cargo test` (`.config/nextest.toml` bounds hung tests). `--snap` renders fixture `SCENES` in `src/rune_ui/scenes.rs` without starting the runtime or touching user data (on GPU-less Linux, set `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`). Never play live audio or wake displays during automated tests; `HEX_AUDIO_FIXTURE=<wav>` feeds real-time fixture audio without opening a microphone. Use `termctrl` to check `hex dev dashboard` TUI changes.
-- **Benchmarks ([`docs/perf.md`](docs/perf.md)):** `strobe.json` and `perf/*.bench.ts` drive isolated release builds through AccessKit element keys; keep benchmarked keys stable and add a case alongside performance changes.
-- **TypeScript SDK (`sdk/typescript`, `@kitlangton/hex`):** User-facing SDK changes require a Changeset under `sdk/.changeset/`. From `sdk/`, run `bun install --frozen-lockfile`, then in `sdk/typescript/` run `bun run check && bun run test && bun run build && npm pack --dry-run`. Releases publish via `.github/workflows/release-typescript.yml` (`--latest=false`), never direct `npm publish`.
+- A change that keeps behavior: `mise exec -- ./gradlew assembleDebug` (compiles Kotlin, resources and native code) plus the unit tests of the touched package.
+- A behavior change: add or update a JVM unit test beside the code (`app/src/test`), and run `./gradlew test`. Tests must be deterministic and must not touch the network, the microphone or the clock without a seam.
+- UI, keyboard and dictation changes: verify on the emulator or a phone through `android-dev adb` (install `app-debug.apk`, `am start -n ly.anoma.hex/.MainActivity`) and look at a screenshot; the unit tests do not cover them. Feed dictation audio through the emulator microphone (`android/benchmark/inject.py`), never by calling the app's internals.
+- Never run `bundleRelease` or `assemblePreview` here: they need private signing keys.
