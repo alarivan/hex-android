@@ -57,6 +57,9 @@ val prepareDictationSounds by tasks.registering(Sync::class) {
     into(soundAssets.map { it.dir("sounds") })
 }
 
+// The app's version lives in android/version.properties: bump it there.
+val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use(::load) }
+
 // Resolve the key relative to its private properties file, never to a checked-in path.
 val uploadProperties = providers.environmentVariable("HEX_ANDROID_KEYSTORE_PROPERTIES").orNull
     ?.let(::file) ?: File(System.getProperty("user.home"), ".config/hex-android/keystore.properties")
@@ -105,8 +108,8 @@ android {
         applicationId = "ly.anoma.hex"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.3"
+        versionCode = appVersion.getProperty("versionCode").toInt()
+        versionName = appVersion.getProperty("versionName")
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
