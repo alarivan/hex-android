@@ -1,0 +1,8 @@
+<resources>
+    <string name="language_key">Dil tuşu</string>
+    <string name="language_key_detail">\?123\'ten sonra, Dikte dili sayfasında açtığınız diller arasında geçiş yapan bir tuş ekler</string>
+    <string name="language_key_languages">Dil tuşunun dilleri</string>
+    <string name="language_key_needs_two">Tuşu göstermek için en az iki dil açın.</string>
+    <string name="keyboard_language_key">Dili değiştir</string>
+    <string name="keyboard_language_key_to">Dili %1$s olarak değiştir</string>
+</resources>

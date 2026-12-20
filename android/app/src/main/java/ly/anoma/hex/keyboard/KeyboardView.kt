@@ -24,6 +24,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
     private var phase = SpeechPhase.Idle
+    /** Whether no dictation is in flight: the keys that change the dictation language wait until then. */
+    val idle get() = phase == SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
     private var heldAt: IntArray? = null
 

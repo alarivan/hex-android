@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.core.view.children
 import androidx.emoji2.emojipicker.EmojiPickerView
 import ly.anoma.hex.R
+import ly.anoma.hex.languageswitch.LanguageSwitchKey
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
@@ -112,6 +113,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val comma: KeyCap
     private val emojiKey: KeyCap
     private val period: KeyCap
+    // Labs › Keyboard › Language key (languageswitch/): after ?123 on the letters, it switches the dictation language.
+    private val languageKey = LanguageSwitchKey(context, caps, ime, { host.idle }, ::refreshSpace)
+    private var languageKeyDrawn = false
     // SwiftKey layout's {&= page: four marks between space and enter, gone on every other page.
     private val markKeys = ArrayList<KeyCap>()
     // SwiftKey layout's held comma: the dictation its hold is about to start, and the key whose hold started one.
@@ -301,6 +305,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         var at = 0f
         for ((key, width) in gboardBottom()) { bottom.add(key, at, width); at += width }
         for (k in markKeys) bottom.add(k, 10f, 0f)
+        typesOnLift(languageKey.cap, preview = { null }, holds = { emptyList() }, type = { languageKey.cap.performClick() })
+        bottom.add(languageKey.cap, 10f, 0f)
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
             modifier, 17f) { host.closeEmoji(); ime.engine.letters() }
@@ -326,7 +332,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun layBottom(page: KeyboardPage) {
         val marks = page.bottomMarks
         val mode = KeyboardMetrics.MODE; val enter = KeyboardMetrics.ENTER
-        val keys: List<Pair<KeyCap, Float>> = when {
+        val keys: List<Pair<KeyCap, Float>> = languageKey.fit(page, spaceKey, when {
             !page.swiftKey -> gboardBottom()
             marks.isNotEmpty() -> listOf(modeKey to mode, spaceKey to 10f - mode - enter - marks.length) +
                 markKeys.take(marks.length).map { it to 1f } + (enterKey to enter)
@@ -334,9 +340,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 period to KeyboardMetrics.PERIOD, enterKey to enter)
             else -> listOf(modeKey to mode, emojiKey to KeyboardMetrics.EMOJI, comma to KeyboardMetrics.COMMA,
                 spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to enter)
-        }
+        })
         val shown = keys.mapTo(HashSet()) { it.first }
-        for (k in listOf(modeKey, comma, emojiKey, spaceKey, period, enterKey) + markKeys) {
+        for (k in listOf(modeKey, comma, emojiKey, spaceKey, period, enterKey, languageKey.cap) + markKeys) {
             val visibility = if (k in shown) VISIBLE else GONE
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }
@@ -382,12 +388,12 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // which would drop a key a second finger is already on (typing the first of a sentence turns shift off).
         // A changed Labs letter-symbol setting draws them again, so the next showing picks it up.
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
-            letterSymbols == letterSymbolsDrawn) {
+            letterSymbols == letterSymbolsDrawn && languageKey.shown == languageKeyDrawn) {
             current = page; if (!page.symbols) relabel(page); return
         }
         // Another kind of field in the same box (the app changed its type): the keys, not the emoji panel over them.
         if (emojiOpen && !searching) host.closeEmoji()
-        current = page; letterSymbolsDrawn = letterSymbols
+        current = page; letterSymbolsDrawn = letterSymbols; languageKeyDrawn = languageKey.shown
         clearCallout(); endSlide(); cancelSwipe(); grid = null; letters.clear(); caseKeys.clear(); slides.clear(); shiftIcon = null
         rows.removeAllViews()
         page.pad?.let { showPad(page, it); return }

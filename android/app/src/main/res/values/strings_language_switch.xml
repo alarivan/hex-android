@@ -1,0 +1,9 @@
+<resources>
+    <!-- Labs › Keyboard › Language key. -->
+    <string name="language_key">Language key</string>
+    <string name="language_key_detail">Adds a key after ?123 that switches between the languages you turn on in Dictation language</string>
+    <string name="language_key_languages">Language key languages</string>
+    <string name="language_key_needs_two">Turn on at least two languages to show the key.</string>
+    <string name="keyboard_language_key">Switch language</string>
+    <string name="keyboard_language_key_to">Switch language to %1$s</string>
+</resources>
