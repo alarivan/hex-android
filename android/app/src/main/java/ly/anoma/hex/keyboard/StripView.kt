@@ -34,8 +34,11 @@ import kotlin.math.roundToInt
  * with Labs › Keyboard › Hex key on the left).
  * Idle it shows three suggestions (the likeliest, or the autocorrection in a small chip, in the
  * middle) or a hint and the Hex menu button. Dictating, the mark becomes ✓ and the strip becomes
- * the recording bar: the dot waveform's well grows out of it, with ✕ beside ✓. */
-internal class StripView(context: Context, private val ime: HexKeyboard, private val host: KeyboardView) : FrameLayout(context) {
+ * the recording bar: the dot waveform's well grows out of it, with ✕ beside ✓.
+ * [compact] is Labs › Keyboard › Hardware keyboard's strip without keys: no Hex menu key, and no tools or emoji
+ * panel whose page the keys are needed for. */
+internal class StripView(context: Context, private val ime: HexKeyboard, private val host: KeyboardView,
+                         private val compact: Boolean = false) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private fun px(value: Float) = (value * density).roundToInt()
@@ -76,6 +79,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolSettings = toolButton(R.drawable.ic_settings, R.string.keyboard_tool_settings) { ime.openKeyboardSettings() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
+    // Labs › Keyboard › Keyboard tools between words: a key at the line's start that swaps the suggestions for the
+    // tools and back. The tools stay until the suggestions change (typing, a pick, another field).
+    private val toolsKey = toolButton(R.drawable.ic_tools, R.string.keyboard_tools_show) { toolsPinned = !toolsPinned; update() }
+    private var toolsPinned = false
+    // Labs › Keyboard › Clipboard keys: Copy, Paste and Clipboard right beside the Hex key while the strip is idle.
+    private val clipKeysRow = LinearLayout(context)
+    private val clipCopy = toolButton(R.drawable.ic_copy, R.string.keyboard_tool_copy) { ime.copyField() }
+    private val clipPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
+    private val clipHistory = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     // Undo dictation, in the slots' place after a dictation (iPhone Hex's chip).
     private val undoChip = TextView(context)
     private val undoBox = FrameLayout(context)
@@ -135,6 +147,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setOnClickListener { if (choosing) host.backInMenu() }
         }
+        toolsKey.visibility = GONE
+        idleRow.addView(toolsKey, LinearLayout.LayoutParams(dp(40), -1))
         idleRow.addView(statusText, LinearLayout.LayoutParams(0, -1, 1f))
         noticeText.apply {
             // Two lines when it must, shrinking from 14 dp down to 10 only as far as it must, as a dictation's note beside
@@ -164,7 +178,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             }
             slotViews[i].apply {
                 isFocusable = true
-                setOnClickListener { offered[i]?.let(ime.engine::pickSuggestion) }
+                setOnClickListener { host.flushRollover(); offered[i]?.let(ime.engine::pickSuggestion) }
                 addView(words[i], LayoutParams(LayoutParams.WRAP_CONTENT, dp(30), Gravity.CENTER))
             }
             slotRow.addView(slotViews[i], LinearLayout.LayoutParams(0, -1, 1f))
@@ -195,7 +209,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_undo)?.mutate()?.apply {
                     setTint(ink); setBounds(0, 0, dp(16), dp(16))
                 }, null, null, null)
-                setOnClickListener { ime.engine.undoDictation() }
+                setOnClickListener { host.flushRollover(); ime.engine.undoDictation() }
             }
             addView(undoChip, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30), Gravity.CENTER))
             visibility = GONE
@@ -210,7 +224,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_clipboard)?.mutate()?.apply {
                 setTint(ink); setBounds(0, 0, dp(16), dp(16))
             }, null, null, null)
-            setOnClickListener { copy?.let { ClipboardHistory.offered(it.copiedAt); copy = null; ime.pasteCopied(it.text); update() } }
+            setOnClickListener { host.flushRollover(); copy?.let { ClipboardHistory.offered(it.copiedAt); copy = null; ime.pasteCopied(it.text); update() } }
         }
         copyClose.apply {
             isFocusable = true; contentDescription = context.getString(R.string.keyboard_note_dismiss)
@@ -226,10 +240,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         idleRow.addView(copyRow, LinearLayout.LayoutParams(0, -1, 1f))
         menuKey.apply {
             useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
-            setOnClickListener { if (choosing) host.closeMenu() else host.openMenu() }
+            setOnClickListener { host.flushRollover(); if (choosing) host.closeMenu() else host.openMenu() }
             setPadding(dp(8), 0, dp(8), 0); isFocusable = true; minimumWidth = dp(40)
         }
         idleRow.addView(menuKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
+        if (compact) menuKey.visibility = GONE
+        clipKeysRow.gravity = Gravity.CENTER_VERTICAL
+        listOf(clipCopy, clipPaste, clipHistory).forEach { clipKeysRow.addView(it, LinearLayout.LayoutParams(dp(36), -1)) }
+        clipKeysRow.visibility = GONE
+        idleRow.addView(clipKeysRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         addView(idleRow, LayoutParams(-1, -1))
 
         well.background = shape(color(R.color.sheet), pill / 2f)
@@ -285,17 +304,29 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             side + hexWidth + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
         cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexWidth, 0)
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
+        // Labs › Keyboard › Clipboard keys sit next to the Hex key: the idle row's end, or its start with the key on the left.
+        val params = clipKeysRow.layoutParams
+        idleRow.removeView(clipKeysRow)
+        if (left) idleRow.addView(clipKeysRow, 0, params) else idleRow.addView(clipKeysRow, params)
     }
 
     private fun hexTouch(v: View, e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                host.flushRollover()
                 held = false; tracking = true; originX = e.x; originY = e.y; v.isPressed = true
-                postDelayed(hold, 350)
+                if (!recording) postDelayed(hold, 350)
             }
-            MotionEvent.ACTION_MOVE -> if (!held && tracking && hypot(originX - e.x, originY - e.y) > slide) {
-                removeCallbacks(hold); host.openMenu()
-                tracking = false; v.isPressed = false
+            MotionEvent.ACTION_MOVE -> if (tracking) {
+                if (recording) {
+                    val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+                    if (e.x < -slop || e.x > v.width + slop || e.y < -slop || e.y > v.height + slop) {
+                        tracking = false; v.isPressed = false
+                    }
+                } else if (!held && hypot(originX - e.x, originY - e.y) > slide) {
+                    removeCallbacks(hold); host.openMenu()
+                    tracking = false; v.isPressed = false
+                }
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold); v.isPressed = false
@@ -321,7 +352,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // back in the next field.
         if (slots.any { it?.kind == Suggestion.Kind.Typed } || ime.engine.swiping) notice = null
         val shown = List(Suggestion.SLOTS) { slots.getOrNull(it) }
-        offered = Array(Suggestion.SLOTS) { shown[it]?.text }
+        val next = Array(Suggestion.SLOTS) { shown[it]?.text }
+        // New suggestions (a letter typed, a word picked, another field) bring them back from the tools key's swap.
+        if (!next.contentEquals(offered)) toolsPinned = false
+        offered = next
         var chip = -1
         for (i in 0..2) {
             val slot = shown[i]
@@ -408,7 +442,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // else beside them.
         val chips = idle && !choosing && !spoken && !noted && !undo &&
             (inlineChips.childCount > 0 || inlinePinned.childCount > 0)
-        val show = idle && !choosing && !chips && !undo && !noted && offered.any { it != null }
+        val line = idle && !choosing && !chips && !undo && !noted && offered.any { it != null }
+        val swap = line && ime.feedback.toolsBetweenWords && ime.feedback.keyboardTools && !ime.engine.secure && !compact
+        val pinned = swap && toolsPinned
+        val show = line && !pinned
         val busy = !idle || choosing || show || chips || undo || noted || hint != holdHint
         // Suggestions taking the line (typing started) use up the copy it offered, as a tap or its ✕ does.
         if (show) copy?.let { ClipboardHistory.offered(it.copiedAt) }
@@ -417,8 +454,20 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         showCopy(fresh)
         val tools = if (fresh != null) emptyList() else KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
             busy = busy, secure = { ime.engine.secure },
-            emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
-            clipboard = { clipboard.hasPrimaryClip() }, history = { ime.feedback.clipboardHistory })
+            emoji = { !compact && ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
+            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
+            // The strip without keys has no page for the clipboard history (it opens the Hex menu's page).
+            .filter { !compact || it != StripTool.Clipboard }
+        // Labs › Keyboard › Clipboard keys: only beside the hint, suggestions or Undo dictation, never doubling Keyboard
+        // tools or the copy chip, nor squeezing a note, a notice or the password manager's chips; the strip without keys
+        // has none.
+        val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
+            free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
+            secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
+        clipKeysRow.visibility = if (clipKeys.isNotEmpty()) VISIBLE else GONE
+        clipCopy.visibility = if (ClipKey.Copy in clipKeys) VISIBLE else GONE
+        clipPaste.visibility = if (ClipKey.Paste in clipKeys) VISIBLE else GONE
+        clipHistory.visibility = if (ClipKey.Clipboard in clipKeys) VISIBLE else GONE
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -448,6 +497,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             } else statusText.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
         }
         inlineArea.visibility = if (chips) VISIBLE else GONE
+        toolsKey.visibility = if (swap) VISIBLE else GONE
+        toolsKey.isActivated = pinned
+        toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
         slotRow.visibility = if (show) VISIBLE else GONE
         toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
@@ -457,7 +509,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
-            show || shared || chips -> R.string.keyboard_menu_more
+            show || shared || chips || clipKeys.isNotEmpty() -> R.string.keyboard_menu_more
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
@@ -528,6 +580,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                     else Rect((w * (1 - f)).roundToInt(), 0, w, well.height)
                 cancelKey.alpha = f
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (reveal === animation) { well.clipBounds = null; cancelKey.alpha = 1f; reveal = null }
+                }
+            })
             start()
         }
     }
@@ -536,6 +593,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         removeCallbacks(hold)
         held = false; tracking = false
         hexKey.isPressed = false
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(copyExpired)
+        cancelGestures()
+        reveal?.cancel(); reveal = null; well.clipBounds = null
+        super.onDetachedFromWindow()
     }
 
     /** A slot's word: [StripText.SIZE] when it fits, smaller (down to [StripText.MIN]) before the
@@ -563,7 +627,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         addView(View(context).apply { isDuplicateParentStateEnabled = true; background = pressable(android.graphics.Color.TRANSPARENT) },
             LayoutParams(pill, pill, Gravity.CENTER))
         addView(icon(res), LayoutParams(dp(19), dp(19), Gravity.CENTER))
-        setOnClickListener { action() }
+        setOnClickListener { host.flushRollover(); action() }
     }
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }

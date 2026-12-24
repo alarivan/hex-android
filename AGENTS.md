@@ -5,6 +5,7 @@ This fork exists to work on **Hex for Android** (`android/`, `ly.anoma.hex`). Th
 ## Workflow
 
 - `android-main` is the working branch, cut from upstream tag `android-preview-2675`. Branch from it for each task and merge back when it builds and its tests pass.
+- Syncing upstream: `git fetch upstream`, then on a branch `git merge --no-commit upstream/dev`, restore everything outside `android/` and `tests/fixtures/hex-words` to HEAD (`git restore --source=HEAD --staged --worktree -- . ':!android' ':!tests/fixtures/hex-words'`), resolve conflicts keeping our fork's additions (the `languageswitch` package, `android/version.properties`), commit as a merge, build and test. Keep `AGENTS.md` ours.
 - Upstream remote is `upstream` (`anomalyco/hex`). To send a change upstream, branch from upstream's `dev`, not from `android-main`.
 - Bump `android/version.properties` (`versionCode` up by one, `versionName` as you see fit) in every change you ship; Android refuses an update whose `versionCode` is not higher.
 - Commit only your own changes. Never commit `.tools/`, `local.properties`, keystores or `android/build/`.
