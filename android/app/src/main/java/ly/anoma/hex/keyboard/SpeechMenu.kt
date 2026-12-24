@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.label
+import ly.anoma.hex.languageswitch.LanguageSwitchStore
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.SpokenCleanup
 import ly.anoma.hex.speech.Style
@@ -106,7 +107,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 (listOf(null) + languages).forEach { value ->
                     row(value?.label ?: automatic(choices = true), if (prefs.language == value) chosen else "") {
                         prefs.language = value; ime.nextEnglish = null
-                        if (recent && value != null) prefs.recentLanguages = DictationLanguage.recorded(prefs.recentLanguages, value)
+                        // Labs › Keyboard › Language key switches back to what was picked last, so it reads these too.
+                        if ((recent || LanguageSwitchStore(context).on) && value != null) prefs.recentLanguages = DictationLanguage.recorded(prefs.recentLanguages, value)
                         close()
                     }
                 }

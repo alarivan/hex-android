@@ -3,46 +3,24 @@ package ly.anoma.hex.languageswitch
 import android.content.Context
 import ly.anoma.hex.speech.DictationLanguage
 
-/** Labs › Keyboard › Language key: the languages the keyboard's language key switches between, and whether the key is
- * shown. Its own preferences file, so the feature stays in this package: nothing else stores or reads it. */
+/** Labs › Keyboard › Language key: whether the key is shown. Its own preferences file, so the feature stays in this
+ * package. The languages it switches between are the ones last picked ([ly.anoma.hex.speech.SpeechPreferences.recentLanguages]). */
 internal class LanguageSwitchStore(context: Context) {
     private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** The lab, off by default: off, the keyboard has no language key and Dictation language has no language list. */
+    /** The lab, off by default: off, the keyboard has no language key. */
     var on: Boolean
         get() = prefs.getBoolean(ON, false)
         set(value) { prefs.edit().putBoolean(ON, value).apply() }
 
-    /** The languages turned on in Settings › Dictation language, kept while the lab is off. */
-    var languages: Set<DictationLanguage>
-        get() = decode(prefs.getString(LANGUAGES, null))
-        set(value) { prefs.edit().putString(LANGUAGES, encode(value)).apply() }
-
-    /** The key's order: [DictationLanguage]'s, the order of the list the languages are turned on in. */
-    private val cycle get() = DictationLanguage.entries.filter { it in languages }
-
-    /** One language alone has nothing to switch to, so the key needs two. */
-    val keyShown get() = on && cycle.size >= 2
-
-    fun next(current: DictationLanguage) = next(cycle, current)
-
     companion object {
         const val FILE = "language_switch"
         private const val ON = "on"
-        private const val LANGUAGES = "languages"
-
-        fun encode(languages: Collection<DictationLanguage>) = languages.joinToString(",") { it.code }
-
-        /** Unknown codes (a language a later version dropped) are skipped, never an error. */
-        fun decode(saved: String?): Set<DictationLanguage> =
-            saved?.split(',')?.mapNotNull(DictationLanguage::matching)?.toSet().orEmpty()
-
-        /** The language after [current] in [cycle], wrapping at the end; the first when [current] isn't in it (Automatic's
-         * language, or one turned off). Null when the cycle has nothing to switch to. */
-        fun next(cycle: List<DictationLanguage>, current: DictationLanguage): DictationLanguage? =
-            if (cycle.size < 2) null else cycle[(cycle.indexOf(current) + 1) % cycle.size]
     }
 }
+
+/** The language the key switches to from [current]: the most recent one picked that isn't it, or null while none has been. */
+internal fun languageAfter(recent: List<DictationLanguage>, current: DictationLanguage) = recent.firstOrNull { it != current }
 
 /** The key's width in the bottom row's tenths, taken from the space bar. */
 internal const val LANGUAGE_KEY_WIDTH = 1f

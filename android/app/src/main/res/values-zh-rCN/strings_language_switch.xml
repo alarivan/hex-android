@@ -1,8 +1,6 @@
 <resources>
     <string name="language_key">语言键</string>
-    <string name="language_key_detail">在 ?123 之后添加一个按键，在你于“听写语言”中开启的语言之间切换</string>
-    <string name="language_key_languages">语言键的语言</string>
-    <string name="language_key_needs_two">开启至少两种语言才会显示该键。</string>
+    <string name="language_key_detail">在 ?123 之后添加一个按键，在你最近用过的两种语言之间切换</string>
     <string name="keyboard_language_key">切换语言</string>
     <string name="keyboard_language_key_to">切换语言到%1$s</string>
 </resources>

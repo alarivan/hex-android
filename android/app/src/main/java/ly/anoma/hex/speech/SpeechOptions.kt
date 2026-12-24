@@ -184,7 +184,7 @@ internal class SpeechPreferences(private val context: Context) {
             edit.apply()
         }
     /** Labs › Keyboard › Recent languages first: the languages last picked by hand in the Hex menu, newest first.
-     * Only language codes; recorded only while the lab is on and kept while it is off. */
+     * Only language codes; recorded only while the lab or Labs › Keyboard › Language key is on, and kept while they are off. */
     var recentLanguages: List<DictationLanguage>
         get() = prefs.getString("recentLanguages", null)?.split(',').orEmpty()
             .mapNotNull { DictationLanguage.matching(it) }.distinct().take(DictationLanguage.RECENT_LIMIT)

@@ -49,7 +49,6 @@ import ly.anoma.hex.keyboard.VoiceOnly
 import ly.anoma.hex.keyboard.HoldDelay
 import ly.anoma.hex.keyboard.HoldSpace
 import ly.anoma.hex.keyboard.KeyboardHeight
-import ly.anoma.hex.languageswitch.LanguageSwitchPicker
 import ly.anoma.hex.languageswitch.LanguageSwitchToggle
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
@@ -907,7 +906,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (chosen) "✓" else "", { pick(); open(page.parent) })
                         }
                     }
-                    if (page == Page.Language) LanguageSwitchPicker() }
+                    }
                     Page.Policy, Page.Licences, Page.Licence -> {
                         val asset = when (page) { Page.Policy -> "privacy-policy.txt"; Page.Licences -> "licenses/credits.txt"; else -> "licenses/$licence" }
                         val text = remember(asset) { context.assets.open(asset).bufferedReader().use { it.readText() } }

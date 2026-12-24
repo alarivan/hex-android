@@ -116,7 +116,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val emojiKey: KeyCap
     private val period: KeyCap
     // Labs › Keyboard › Language key (languageswitch/): after ?123 on the letters, it switches the dictation language.
-    private val languageKey = LanguageSwitchKey(context, caps, ime, { host.idle }, ::refreshSpace)
+    private val languageKey = LanguageSwitchKey(context, caps, ime, { host.idle }, host::openLanguageMenu, ::refreshSpace)
     private var languageKeyDrawn = false
     // SwiftKey layout's {&= page: four marks between space and enter, gone on every other page.
     private val markKeys = ArrayList<KeyCap>()
